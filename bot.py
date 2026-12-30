@@ -74,7 +74,15 @@ async def webhook(request):
     text = msg.get("text")
     if not text:
         return web.Response()
+    in_group = msg["chat"].get("type") in ("group", "supergroup")
+    if in_group:
+        # গ্রুপে শুধু "0.5 bnb" ধরনের মেসেজে উত্তর, বাকি সব চুপ
+        parts = text.split()
+        if len(parts) != 2 or all(num(p) is None for p in parts):
+            return web.Response()
     reply = HELP if text.startswith("/") else await answer(request.app["session"], text)
+    if in_group and HELP in reply:
+        return web.Response()
     # webhook এর response-এই উত্তর পাঠানো, তাই আলাদা request লাগে না
     return web.json_response(
         {"method": "sendMessage", "chat_id": msg["chat"]["id"], "text": reply}
