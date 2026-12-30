@@ -67,10 +67,32 @@ async def answer(session, text):
     return layout(coin, qty, price)
 
 
+SEEN_ALBUMS = set()
+
+
+async def announce(session, msg):
+    album = msg.get("media_group_id")
+    if album:  # একসাথে অনেক ছবি হলে একবারই বলবে
+        if album in SEEN_ALBUMS:
+            return
+        SEEN_ALBUMS.add(album)
+    try:
+        async with session.post(
+            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+            json={"chat_id": msg["chat"]["id"], "text": "all"},
+        ) as r:
+            print("announce:", r.status)
+    except Exception as e:
+        print("announce failed:", type(e).__name__)
+
+
 async def webhook(request):
     if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != SECRET:
         return web.Response(status=403)
     msg = (await request.json()).get("message") or {}
+    if msg.get("is_automatic_forward"):  # লিংক করা চ্যানেলের পোস্ট
+        await announce(request.app["session"], msg)
+        return web.Response()
     text = msg.get("text")
     if not text:
         return web.Response()
