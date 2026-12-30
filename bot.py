@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import math
 import os
@@ -68,6 +69,7 @@ async def answer(session, text):
 
 
 SEEN_ALBUMS = set()
+TASKS = set()
 
 
 async def announce(session, msg):
@@ -76,14 +78,26 @@ async def announce(session, msg):
         if album in SEEN_ALBUMS:
             return
         SEEN_ALBUMS.add(album)
-    try:
-        async with session.post(
-            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-            json={"chat_id": msg["chat"]["id"], "text": "all"},
-        ) as r:
-            print("announce:", r.status)
-    except Exception as e:
-        print("announce failed:", type(e).__name__)
+    task = asyncio.create_task(mention_all(session, msg["chat"]["id"]))
+    TASKS.add(task)
+    task.add_done_callback(TASKS.discard)
+
+
+async def mention_all(session, chat_id):
+    names = os.environ.get("MENTIONS", "").replace(",", " ").split()
+    for i in range(0, len(names), 5):  # প্রতি মেসেজে ৫ জন
+        try:
+            async with session.post(
+                f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": "📢 নতুন পোস্ট!\n" + " ".join(names[i:i + 5]),
+                },
+            ) as r:
+                print("mention:", r.status)
+        except Exception as e:
+            print("mention failed:", type(e).__name__)
+        await asyncio.sleep(3)  # টেলিগ্রামের লিমিটের জন্য বিরতি
 
 
 async def webhook(request):
